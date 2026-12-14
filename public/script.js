@@ -3,8 +3,28 @@ const status = document.querySelector('#status');
 const previousButton = document.querySelector('#pagination button:first-child');
 const nextButton = document.querySelector('#pagination button:last-child');
 const pageInfo = document.querySelector('.page-info');
+const loginForm = document.querySelector('#login-form');
+const loginError = document.querySelector('#login-error');
+const appView = document.querySelector('#app-view');
+const userName = document.querySelector('#user-name');
+const logoutButton = document.querySelector('#logout-btn');
 let currentPage = 1;
 let totalPages = 1;
+
+function getLoginFromToken(token) {
+  try {
+    const payload = token.split('.')[1];
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+    return JSON.parse(json).login;
+  } catch (error) {
+    return null;
+  }
+}
+
+function logout() {
+  localStorage.removeItem('token');
+  location.reload();
+}
 
 async function loadProducts(page) {
   status.innerText = 'Loading products...';
@@ -12,8 +32,14 @@ async function loadProducts(page) {
   nextButton.disabled = true;
 
   try {
-    const response = await fetch(`https://http-api-1.zavhorodnii.org/api/products?page=${page}&limit=10`);
+    const response = await fetch(`/api/products?page=${page}&limit=10`, {
+      headers: { Authorization: 'Bearer ' + localStorage.getItem('token') },
+    });
 
+    if (response.status === 401) {
+      logout();
+      return;
+    }
     if (!response.ok) {
       throw new Error('Could not load products');
     }
@@ -48,7 +74,7 @@ async function loadProducts(page) {
       }
 
       if (product.sale_price !== null) {
-        const discount = Math.round((product.price - product.sale_price) / product.price *100);
+        const discount = Math.round((product.price - product.sale_price) / product.price * 100);
         const tag = document.createElement('span');
         tag.setAttribute('class', 'tag tag-sale');
         tag.innerText = '-' + discount + '%';
@@ -62,6 +88,7 @@ async function loadProducts(page) {
         imageBox.appendChild(tag);
       }
 
+      
       const body = document.createElement('div');
       body.setAttribute('class', 'product-body');
 
@@ -99,7 +126,7 @@ async function loadProducts(page) {
 
         price.appendChild(oldPrice);
         price.appendChild(salePrice);
-      } 
+      }
       else {
         price.innerText = '$' + product.price.toFixed(2);
       }
@@ -108,9 +135,8 @@ async function loadProducts(page) {
       addButton.setAttribute('type', 'button');
       addButton.setAttribute('class', 'btn btn-primary btn-sm');
       addButton.innerText = 'Add to cart';
-      addButton.disabled = product.stock_quantity === 0 ;
+      addButton.disabled = product.stock_quantity === 0;
 
-      
       footer.appendChild(price);
       footer.appendChild(addButton);
       body.appendChild(title);
@@ -128,7 +154,7 @@ async function loadProducts(page) {
     previousButton.disabled = currentPage === 1;
     nextButton.disabled = currentPage === totalPages;
   }
-  
+
   catch (error) {
     productsList.replaceChildren();
     const message = document.createElement('p');
@@ -147,17 +173,44 @@ nextButton.addEventListener('click', function () {
   loadProducts(currentPage + 1);
 });
 
-loadProducts(1);
+loginForm.addEventListener('submit', async function (event) {
+  event.preventDefault();
+  loginError.innerText = '';
 
+  const response = await fetch('/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      login: document.querySelector('#login').value,
+      password: document.querySelector('#password').value,
+    }),
+  });
 
+  if (!response.ok) {
+    loginError.innerText = 'Wrong login or password';
+    return;
+  }
 
+  const data = await response.json();
+  localStorage.setItem('token', data.token);
+  location.reload();
+});
 
+logoutButton.addEventListener('click', function () {
+  logout();
+});
 
+const token = localStorage.getItem('token');
+const login = token ? getLoginFromToken(token) : null;
 
-
-
-
-
+if (login) {
+  userName.innerText = login;
+  appView.hidden = false;
+  loadProducts(1);
+} else {
+  localStorage.removeItem('token');
+  loginForm.hidden = false;
+}
 
 
 
