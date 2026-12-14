@@ -46,5 +46,24 @@ export function buildApp() {
     return { error: 'Wrong login or password' };
   });
 
+  app.get('/api/products', async function (request, reply) {
+    const params = new URLSearchParams(request.query);
+    const url = `${process.env.API_BASE_URL}/products?${params}`;
+
+    try {
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        reply.code(502);
+        return { error: 'External API returned an error' };
+      }
+
+      return await response.json();
+    } catch (error) {
+      reply.code(502);
+      return { error: 'External API is unavailable' };
+    }
+  });
+
   return app;
 }
